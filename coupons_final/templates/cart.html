@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}My Cart – ShopDeals{% endblock %}
+{% block content %}
+<div class="page-wrap">
+  <h2 class="page-title">🛒 My Cart</h2>
+  {% if items %}
+  <table class="cart-tbl" id="cartTable">
+    <thead>
+      <tr><th>Product</th><th>Brand</th><th>Unit Price</th><th>Qty</th><th>Subtotal</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr id="row-{{ item.id }}" class="norm-row">
+        <td>
+          <div class="prod-cell">
+            <img class="prod-thumb" src="{{ item.product.image_url }}" alt="{{ item.product.name }}"
+                 onerror="this.onerror=null;this.src='https://placehold.co/120x120/f0f0f0/999?text={{ item.product.brand.name }}'">
+            <span>{{ item.product.name }}</span>
+          </div>
+        </td>
+        <td><span class="brand-tag-sm">{{ item.product.brand.name }}</span></td>
+        <td>₹{{ item.product.price|int }}</td>
+        <td>{{ item.quantity }}</td>
+        <td id="subtotal-{{ item.id }}" data-orig="{{ (item.product.price * item.quantity)|int }}">
+          <span class="p-full">₹{{ (item.product.price * item.quantity)|int }}</span>
+        </td>
+        <td><a href="{{ url_for('remove_from_cart', cart_id=item.id) }}"><button class="remove-btn">✕ Remove</button></a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="cart-summary">
+    <h3>Order Summary</h3>
+    <p class="sub-note">Brand coupons discount <strong>only that brand's items</strong>. Other brands stay at full price. Global coupons discount everything.</p>
+
+    <p class="section-label">🏷️ Brand coupons valid for your cart:</p>
+    <div class="coupon-pills-row">
+      {% set cart_brand_ids = items|map(attribute='product.brand_id')|list %}
+      {% set ns = namespace(found=false) %}
+      {% for c in coupons %}
+        {% if c.brand_id is not none and c.brand_id in cart_brand_ids %}
+          {% set ns.found = true %}
+          <span class="c-pill" onclick="fillCoupon('{{ c.code }}')" title="{{ c.brand.name }} items only">
+            {{ c.code }} — {{ c.discount_percent }}% off {{ c.brand.name }}
+          </span>
+        {% endif %}
+      {% endfor %}
+      {% if not ns.found %}<span class="no-pills-msg">No brand coupons match your cart brands.</span>{% endif %}
+    </div>
+
+    <p class="section-label">🌐 Global coupons (entire cart):</p>
+    <div class="coupon-pills-row">
+      {% for c in coupons %}
+        {% if c.brand_id is none %}
+        <span class="c-pill global" onclick="fillCoupon('{{ c.code }}')">{{ c.code }} — {{ c.discount_percent }}% off all items</span>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="coupon-row">
+      <input type="text" id="couponInput" placeholder="TYPE OR CLICK A COUPON CODE" maxlength="20" oninput="this.value=this.value.toUpperCase()">
+      <button class="btn-apply" id="applyBtn" onclick="applyCoupon()">Apply</button>
+    </div>
+
+    <div class="applied-bar" id="appliedBar">
+      <span class="at" id="appliedText"></span>
+      <button class="btn-remove-coupon" onclick="removeCoupon()">✕ Remove Coupon</button>
+    </div>
+
+    <div class="coupon-feedback" id="couponFeedback"></div>
+
+    <div class="bd-panel" id="bdPanel">
+      <div class="bd-hdr" id="bdHdr">Discount Breakdown</div>
+      <div class="bd-row br"><span id="bdBrandLabel">Brand items subtotal</span><span class="gn" id="bdBrandAmt">₹0</span></div>
+      <div class="bd-row dr"><span class="gn" id="bdDiscLabel">Discount</span><span class="gn" id="bdDiscAmt">− ₹0</span></div>
+      <div class="bd-row or"><span id="bdOtherLabel">Other brands (full price)</span><span id="bdOtherAmt">₹0</span></div>
+    </div>
+
+    <div class="sum-row"><span>Cart Total (before discount)</span><span>₹<span id="subtotalVal">{{ total|int }}</span></span></div>
+    <div class="sum-row disc-r" id="discountRow" style="display:none;"><span>Coupon Discount (<span id="discPct">0</span>%)</span><span>− ₹<span id="discAmt">0</span></span></div>
+    <div class="sum-row total-r"><span>You Pay</span><span>₹<span id="finalVal">{{ total|int }}</span></span></div>
+
+    <form method="POST" action="{{ url_for('place_order') }}">
+      <input type="hidden" name="coupon_code"    id="hiddenCode"     value="">
+      <input type="hidden" name="discount_amount" id="hiddenDiscount" value="0">
+      <button type="submit" class="btn-order">🎉 Place Order</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="empty-box">
+    <div class="ei">🛒</div><h3>Your cart is empty!</h3>
+    <p>Go add some products from your favourite brands.</p>
+    <a href="{{ url_for('home') }}" class="btn-shop">Start Shopping</a>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+var BASE_TOTAL   = {{ total }};
+var couponLocked = false;
+
+function fillCoupon(code) {
+  if (couponLocked) { showFB('Remove the current coupon first!', 'err'); return; }
+  document.getElementById('couponInput').value = code;
+  applyCoupon();
+}
+
+function applyCoupon() {
+  if (couponLocked) { showFB('Only one coupon per order. Click "Remove Coupon" to change.', 'err'); return; }
+  var code = document.getElementById('couponInput').value.trim().toUpperCase();
+  if (!code) { showFB('Please enter a coupon code.', 'err'); return; }
+
+  var fd = new FormData();
+  fd.append('code', code);
+  fd.append('total', BASE_TOTAL);
+
+  fetch('/apply_coupon', { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.success) { showFB('❌ ' + d.message, 'err'); return; }
+
+      couponLocked = true;
+      var disc  = parseFloat(d.discount_amount);
+      var final = parseFloat(d.final_amount);
+
+      // Update summary
+      document.getElementById('discPct').textContent  = d.discount_percent;
+      document.getElementById('discAmt').textContent  = inr(disc);
+      document.getElementById('finalVal').textContent = inr(final);
+      document.getElementById('discountRow').style.display = 'flex';
+      document.getElementById('hiddenCode').value     = code;
+      document.getElementById('hiddenDiscount').value = disc;
+
+      // Lock input
+      document.getElementById('couponInput').disabled = true;
+      document.getElementById('applyBtn').disabled    = true;
+
+      // Show applied bar
+      document.getElementById('appliedText').textContent = '✅ ' + code + ' applied — ' + d.discount_percent + '% off!';
+      document.getElementById('appliedBar').style.display = 'flex';
+
+      // Update each row in table
+      if (d.items) {
+        d.items.forEach(function(item) {
+          var row   = document.getElementById('row-' + item.cart_id);
+          var subTd = document.getElementById('subtotal-' + item.cart_id);
+          if (!row || !subTd) return;
+          if (item.discounted) {
+            row.className = 'disc-row';
+            subTd.innerHTML =
+              '<span class="p-cross">₹' + inr(item.original) + '</span>' +
+              '<span class="p-after">₹' + inr(item.after_discount) + '</span>' +
+              '<span class="p-saved">You save ₹' + inr(item.saved) + '</span>';
+          } else {
+            row.className = 'norm-row';
+            subTd.innerHTML =
+              '<span class="p-full">₹' + inr(item.original) + '</span>' +
+              (d.is_brand_coupon ? '<span class="p-note">Full price (no discount)</span>' : '');
+          }
+        });
+      }
+
+      // Show breakdown panel for brand coupons
+      if (d.is_brand_coupon && d.brand_name) {
+        document.getElementById('bdHdr').textContent       = 'Breakdown — ' + d.brand_name + ' coupon';
+        document.getElementById('bdBrandLabel').textContent = d.brand_name + ' items subtotal';
+        document.getElementById('bdBrandAmt').textContent   = '₹' + inr(d.brand_subtotal);
+        document.getElementById('bdDiscLabel').textContent  = d.discount_percent + '% off ' + d.brand_name + ' items';
+        document.getElementById('bdDiscAmt').textContent    = '− ₹' + inr(disc);
+        document.getElementById('bdOtherLabel').textContent = 'Other brands (full price)';
+        document.getElementById('bdOtherAmt').textContent   = '₹' + inr(d.other_subtotal);
+        document.getElementById('bdPanel').style.display    = 'block';
+      }
+
+      showFB('✅ ' + d.message, 'ok');
+    })
+    .catch(function() { showFB('❌ Network error. Try again.', 'err'); });
+}
+
+function removeCoupon() {
+  couponLocked = false;
+  // Restore all rows
+  document.querySelectorAll('[id^="subtotal-"]').forEach(function(td) {
+    var orig = td.getAttribute('data-orig');
+    td.innerHTML = '<span class="p-full">₹' + parseInt(orig).toLocaleString('en-IN') + '</span>';
+    var row = document.getElementById(td.id.replace('subtotal-', 'row-'));
+    if (row) row.className = 'norm-row';
+  });
+  document.getElementById('discountRow').style.display  = 'none';
+  document.getElementById('bdPanel').style.display      = 'none';
+  document.getElementById('appliedBar').style.display   = 'none';
+  document.getElementById('finalVal').textContent       = inr(BASE_TOTAL);
+  document.getElementById('discPct').textContent        = '0';
+  document.getElementById('discAmt').textContent        = '0';
+  document.getElementById('hiddenCode').value           = '';
+  document.getElementById('hiddenDiscount').value       = '0';
+  document.getElementById('couponInput').value          = '';
+  document.getElementById('couponInput').disabled       = false;
+  document.getElementById('applyBtn').disabled          = false;
+  showFB('Coupon removed. You can apply a new one.', 'ok');
+}
+
+function inr(n) { return Math.round(n).toLocaleString('en-IN'); }
+function showFB(msg, type) {
+  var el = document.getElementById('couponFeedback');
+  el.textContent = msg; el.className = 'coupon-feedback ' + type; el.style.display = 'block';
+  clearTimeout(el._t); el._t = setTimeout(function() { el.style.display = 'none'; }, 5000);
+}
+</script>
+{% endblock %}

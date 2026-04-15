@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Home – ShopDeals{% endblock %}
+{% block content %}
+<div class="hero">
+  <h1>🛍️ Shop<span>Deals</span></h1>
+  <p>Top brands • Real products • Exclusive coupons — all in one place!</p>
+</div>
+{% if current_brand %}
+<div class="offer-banner">
+  🎉 &nbsp;<strong>{{ current_brand.name }}</strong> exclusive coupons:&nbsp;
+  {% for c in brand_coupons %}Use <strong>{{ c.code }}</strong> for {{ c.discount_percent }}% off &nbsp;|&nbsp;{% endfor %}
+  <a href="{{ url_for('home') }}">← All Products</a>
+</div>
+{% endif %}
+<div class="brand-bar">
+  <h4>Shop by Brand</h4>
+  <div class="brand-pills">
+    <a href="{{ url_for('home') }}" class="brand-pill all-pill {% if not current_brand %}active{% endif %}">All Brands</a>
+    {% for brand in brands %}
+    <a href="{{ url_for('brand_products', brand_id=brand.id) }}"
+       class="brand-pill {% if current_brand and current_brand.id == brand.id %}active{% endif %}">{{ brand.name }}</a>
+    {% endfor %}
+  </div>
+</div>
+<div class="coupon-strip">
+  <h3>🏷️ Available Coupons — Use one at checkout!</h3>
+  <div class="coupon-grid">
+    {% for c in coupons %}
+    <div class="coupon-tile">
+      <div class="badge">{{ c.discount_percent }}% OFF</div>
+      <div class="code">{{ c.code }}</div>
+      <div class="info">{% if c.min_order > 0 %}Min ₹{{ c.min_order|int }}{% else %}No min order{% endif %}<br>{% if c.brand_id %}{{ c.brand.name }} items only{% else %}All brands{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+<div class="products-wrap">
+  <h2>{% if current_brand %}{{ current_brand.name }} Products{% else %}All Products{% endif %} <small>({{ products|length }} items)</small></h2>
+  {% if products %}
+  <div class="products-grid">
+    {% for p in products %}
+    <div class="product-card">
+      <div class="img-wrap">
+        <img src="{{ p.image_url }}" alt="{{ p.name }}" loading="lazy"
+             onerror="this.onerror=null;this.src='https://placehold.co/500x500/f0f0f0/999?text={{ p.brand.name }}'">
+      </div>
+      <div class="card-body">
+        <div class="p-brand">{{ p.brand.name }}</div>
+        <div class="p-name">{{ p.name }}</div>
+        <div class="p-price">₹{{ p.price|int }}</div>
+        <a href="{{ url_for('add_to_cart', product_id=p.id) }}"><button class="btn-cart">+ Add to Cart</button></a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-box"><div class="ei">🔍</div><h3>No products found</h3><a href="{{ url_for('home') }}" class="btn-shop">View All</a></div>
+  {% endif %}
+</div>
+{% endblock %}

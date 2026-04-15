@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Register – ShopDeals</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+{% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
+<div style="position:fixed;top:18px;right:18px;z-index:9999;width:320px;">
+  {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+</div>{% endif %}{% endwith %}
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="brand-logo">🛍️ Shop<span>Deals</span></div>
+    <h2>Create Account</h2>
+    <p class="sub">Sign up and start saving with exclusive coupons!</p>
+    <form method="POST" action="{{ url_for('register') }}">
+      <div class="form-group"><label>Full Name</label><input type="text" name="name" placeholder="e.g. Rahul Sharma" required></div>
+      <div class="form-group"><label>Email Address</label><input type="email" name="email" placeholder="rahul@gmail.com" required></div>
+      <div class="form-group"><label>Password</label><input type="password" name="password" placeholder="Min 6 characters" required minlength="6"></div>
+      <button type="submit" class="btn-auth">Create Account →</button>
+    </form>
+    <div class="auth-switch">Already have an account? <a href="{{ url_for('login') }}">Login here</a></div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body></html>
